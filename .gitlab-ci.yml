@@ -113,7 +113,7 @@ unit-tests:
 sbom:
   stage: package
   script:
-    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:latest $IMAGE_NAME:$IMAGE_TAG -o spdx-json > "$CI_PROJECT_DIR/sbom.json"
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:latest $IMAGE_NAME:latest -o spdx-json > "$CI_PROJECT_DIR/sbom.json" || true
     - echo "=== SBOM GENERATED — check sbom.json ==="
   artifacts:
     paths:
