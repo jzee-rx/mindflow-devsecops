@@ -1,0 +1,115 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mindflow-api
+  namespace: wellness
+  # Phase 2: add Workload Identity annotation here
+  # annotations:
+  #   iam.gke.io/gcp-service-account: mindflow-api@codeway-prod.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mindflow-api-role
+  namespace: wellness
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]          # read only, only the secrets this pod needs
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mindflow-api-binding
+  namespace: wellness
+subjects:
+  - kind: ServiceAccount
+    name: mindflow-api
+    namespace: wellness
+roleRef:
+  kind: Role
+  name: mindflow-api-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mindflow-api
+  namespace: wellness
+  labels:
+    app: mindflow-api
+    version: "0.1.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mindflow-api
+  template:
+    metadata:
+      labels:
+        app: mindflow-api
+    spec:
+      serviceAccountName: mindflow-api
+      # Security context at pod level
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: mindflow-api
+          image: mindflow-api:latest
+          imagePullPolicy: Never   # use local image in minikube
+          ports:
+            - containerPort: 8000
+          # Security context at container level — matches Kyverno policy
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false   # SQLite needs write access
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          env:
+            - name: LOG_LEVEL
+              value: "info"
+            # Phase 2: replace this with ESO-synced secret
+            # - name: LLM_API_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: llm-api-keys
+            #       key: openai_api_key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mindflow-api
+  namespace: wellness
+spec:
+  selector:
+    app: mindflow-api
+  ports:
+    - port: 80
+      targetPort: 8000
+  type: ClusterIP

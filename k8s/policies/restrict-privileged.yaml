@@ -1,0 +1,47 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-privileged-workloads
+  annotations:
+    policies.kyverno.io/title: Restrict Privileged Containers
+    policies.kyverno.io/description: >
+      Privileged containers and privilege escalation are restricted.
+      GPU workloads are isolated via dedicated tainted node pools,
+      not via policy exceptions.
+spec:
+  # Phase 1: use Audit — you see violations but nothing is blocked
+  # Phase 2: change to Enforce
+  validationFailureAction: Audit
+
+  rules:
+    - name: restrict-privileged-workloads
+      match:
+        resources:
+          kinds:
+            - Pod
+      validate:
+        message: "Privileged containers and privilege escalation are restricted by policy."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  privileged: false
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop:
+                      - ALL
+---
+# Exercise: try applying this pod — Kyverno will block it in Enforce mode
+# Save as bad-pod.yaml and run: kubectl apply -f bad-pod.yaml
+#
+# apiVersion: v1
+# kind: Pod
+# metadata:
+#   name: bad-pod
+#   namespace: wellness
+# spec:
+#   containers:
+#     - name: bad-container
+#       image: nginx
+#       securityContext:
+#         privileged: true      # <-- Kyverno blocks this

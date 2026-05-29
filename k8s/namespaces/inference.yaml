@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inference
+  labels:
+    kubernetes.io/metadata.name: inference
+    app.mindflow.io/team: ml-infra
+    app.mindflow.io/workload: gpu-inference

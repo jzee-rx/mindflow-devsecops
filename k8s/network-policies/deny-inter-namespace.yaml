@@ -1,0 +1,69 @@
+# Default deny all ingress and egress for the wellness namespace
+# Then add explicit allow rules for what IS needed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: wellness
+spec:
+  podSelector: {}   # applies to all pods in namespace
+  policyTypes:
+    - Ingress
+    - Egress
+  # No ingress or egress rules = nothing in or out by default
+---
+# Allow wellness pods to talk to each other within the namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: wellness
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}   # any pod in this namespace
+  egress:
+    - to:
+        - podSelector: {}   # any pod in this namespace
+---
+# Allow wellness → inference ONLY for the analyze endpoint
+# Exercise: without this, curl from wellness pod to inference pod fails
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-wellness-to-inference
+  namespace: wellness
+spec:
+  podSelector:
+    matchLabels:
+      app: mindflow-api    # only the API pod can reach inference
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: inference
+      ports:
+        - port: 8001        # inference service port
+---
+# Allow DNS resolution (required for all pods to work)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: wellness
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP

@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  mindflow-api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./mindflow.db:/home/mindflow/app/mindflow.db
+    environment:
+      - LOG_LEVEL=debug
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

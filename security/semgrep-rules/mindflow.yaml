@@ -1,0 +1,42 @@
+rules:
+  # Rule 1: Catch f-string SQL queries — the deliberate vulnerability in journal.py
+  - id: mindflow-sql-fstring
+    patterns:
+      - pattern: db.execute(text(f"... {$VAR} ..."))
+      - pattern: db.execute(f"... {$VAR} ...")
+    message: >
+      SQL query built with f-string interpolation — SQL injection risk.
+      Use parameterized queries: db.execute(text("SELECT * FROM x WHERE id = :id"), {"id": id})
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-89
+
+  # Rule 2: Catch PII being logged — the prompt logging finding
+  - id: mindflow-pii-logging
+    patterns:
+      - pattern: logger.$LEVEL(f"... {$VAR.content} ...")
+      - pattern: logger.$LEVEL(f"... {$VAR.text} ...")
+    message: >
+      Potential PII/sensitive data in log output. Journal content is GDPR Article 9
+      special category data (mental health). Do not log raw content.
+      Use a scrubbed/masked version instead.
+    languages: [python]
+    severity: WARNING
+    metadata:
+      category: privacy
+      cwe: CWE-532
+
+  # Rule 3: Catch hardcoded API keys
+  - id: mindflow-hardcoded-key
+    patterns:
+      - pattern: $VAR = "sk-..."
+    message: >
+      Hardcoded API key detected. Use Vault OIDC or environment variables
+      fetched at runtime. Never commit credentials to source control.
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-798

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wellness
+  labels:
+    kubernetes.io/metadata.name: wellness
+    app.mindflow.io/team: wellness
+    app.mindflow.io/data-classification: sensitive  # GDPR special category data

@@ -1,0 +1,64 @@
+customRules:
+  mindflow-rules.yaml: |-
+
+    # Approved outbound destinations for the mindflow-api container
+    - macro: mindflow_approved_destinations
+      condition: >
+        fd.sip.name in ("mindflow-api", "wellness", "kube-dns")
+
+    # Rule 1: Detect unexpected outbound connections from the journal pod
+    # Exercise: kubectl exec into the pod and run "curl google.com"
+    # You will see this rule fire in: kubectl logs -n falco -l app.kubernetes.io/name=falco
+    - rule: Unexpected Outbound Connection from MindFlow API
+      desc: >
+        The mindflow-api container made an outbound connection to an unexpected
+        destination. Could indicate data exfiltration or supply chain compromise.
+      condition: >
+        outbound
+        and container.name = "mindflow-api"
+        and not mindflow_approved_destinations
+        and not fd.sip in ("127.0.0.1")
+      output: >
+        Unexpected outbound from MindFlow pod
+        (dest_ip=%fd.rip dest_name=%fd.sip.name
+        user=%user.name command=%proc.cmdline
+        container=%container.name pod=%k8s.pod.name)
+      priority: ERROR
+      tags: [mindflow, network, exfiltration]
+
+    # Rule 2: Detect shell spawned inside the API container
+    # Exercise: kubectl exec -it <pod> -- /bin/bash
+    # Any interactive shell in a running container is suspicious
+    - rule: Shell Spawned in MindFlow Container
+      desc: >
+        A shell process was spawned inside the mindflow-api container.
+        Legitimate app does not need an interactive shell at runtime.
+      condition: >
+        spawned_process
+        and container.name = "mindflow-api"
+        and proc.name in (shell_binaries)
+      output: >
+        Shell spawned in MindFlow container — possible exec attack
+        (shell=%proc.name parent=%proc.pname user=%user.name
+        pod=%k8s.pod.name cmdline=%proc.cmdline)
+      priority: WARNING
+      tags: [mindflow, exec, intrusion]
+
+    # Rule 3: Detect unexpected file write in /app directory
+    # The app writes to SQLite DB only — any other write is suspicious
+    - rule: Unexpected File Write in MindFlow Container
+      desc: >
+        A file was written outside of the expected SQLite database path.
+        Could indicate a web shell being dropped or binary replacement.
+      condition: >
+        open_write
+        and container.name = "mindflow-api"
+        and not fd.name startswith "/home/mindflow/app/mindflow.db"
+        and not fd.name startswith "/tmp"
+        and not fd.name startswith "/proc"
+      output: >
+        Unexpected file write in MindFlow container
+        (file=%fd.name user=%user.name command=%proc.cmdline
+        pod=%k8s.pod.name)
+      priority: WARNING
+      tags: [mindflow, filesystem, integrity]
