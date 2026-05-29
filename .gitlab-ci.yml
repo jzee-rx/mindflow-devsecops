@@ -23,11 +23,10 @@ build:
     - docker build -t $IMAGE_NAME:$IMAGE_TAG .
     - docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_NAME:latest
   tags:
-    - local  # runs on your self-hosted runner
+    - local
 
 # ─────────────────────────────────────────
 # SCAN — Phase 1: All advisory (allow_failure: true)
-# When Phase 2 arrives, flip secret-detection and sast to allow_failure: false
 # ─────────────────────────────────────────
 
 sast:
@@ -35,23 +34,13 @@ sast:
   image: returntocorp/semgrep:latest
   script:
     - semgrep --config=auto --json --output gl-sast-report.json || true
-    - echo "=== SAST FINDINGS SUMMARY ==="
-    - python3 -c "
-      import json, sys;
-      data = json.load(open('gl-sast-report.json'));
-      findings = data.get('results', []);
-      critical = [f for f in findings if f.get('extra', {}).get('severity', '') in ['ERROR', 'WARNING']];
-      print(f'Total findings: {len(findings)}');
-      print(f'High/Critical: {len(critical)}');
-      [print(f\"  [{f['extra']['severity']}] {f['path']}:{f['start']['line']} — {f['extra']['message'][:80]}\") for f in critical[:10]]
-      " || true
+    - echo "=== SAST SCAN COMPLETE — see gl-sast-report.json artifact ==="
   artifacts:
     reports:
       sast: gl-sast-report.json
     paths:
       - gl-sast-report.json
     when: always
-  # PHASE 1: advisory — change to false in Phase 2 for Critical/High findings
   allow_failure: true
   tags:
     - local
@@ -61,24 +50,12 @@ secret-detection:
   image: zricethezav/gitleaks:latest
   script:
     - gitleaks detect --source . --report-path gitleaks-report.json --report-format json || true
-    - echo "=== SECRET DETECTION RESULTS ==="
-    - |
-      if [ -s gitleaks-report.json ]; then
-        echo "SECRETS FOUND — review gitleaks-report.json"
-        python3 -c "
-      import json
-      leaks = json.load(open('gitleaks-report.json'))
-      for l in leaks:
-          print(f\"  [{l['RuleID']}] {l['File']}:{l['StartLine']} — {l['Description']}\")
-        " || true
-      else
-        echo "No secrets detected"
-      fi
+    - echo "=== SECRET DETECTION COMPLETE ==="
+    - if [ -s gitleaks-report.json ]; then echo "SECRETS FOUND — review gitleaks-report.json"; else echo "No secrets detected"; fi
   artifacts:
     paths:
       - gitleaks-report.json
     when: always
-  # PHASE 1: advisory — secrets detection should move to false in Phase 2 (near-zero false positives)
   allow_failure: true
   tags:
     - local
@@ -89,18 +66,7 @@ dependency-scan:
   script:
     - pip install pip-audit --quiet
     - pip-audit -r app/requirements.txt --format json -o pip-audit-report.json || true
-    - echo "=== DEPENDENCY SCAN RESULTS ==="
-    - python3 -c "
-      import json
-      data = json.load(open('pip-audit-report.json'))
-      vulns = data.get('dependencies', [])
-      affected = [v for v in vulns if v.get('vulns')]
-      print(f'Packages scanned: {len(vulns)}')
-      print(f'Packages with vulnerabilities: {len(affected)}')
-      for pkg in affected:
-          for v in pkg['vulns']:
-              print(f\"  {pkg['name']}=={pkg['version']} — {v['id']} ({v.get('fix_versions', ['no fix'])})\")
-      " || true
+    - echo "=== DEPENDENCY SCAN COMPLETE — see pip-audit-report.json artifact ==="
   artifacts:
     paths:
       - pip-audit-report.json
@@ -114,16 +80,7 @@ iac-scan:
   image: bridgecrew/checkov:latest
   script:
     - checkov -d terraform/ --output json --output-file checkov-report.json || true
-    - echo "=== IaC SCAN RESULTS ==="
-    - python3 -c "
-      import json
-      data = json.load(open('checkov-report.json'))
-      results = data.get('results', {})
-      failed = results.get('failed_checks', [])
-      print(f'Failed checks: {len(failed)}')
-      for c in failed[:10]:
-          print(f\"  [{c['check_id']}] {c['check'].get('name', '')} — {c.get('file_path', '')}\")
-      " || true
+    - echo "=== IaC SCAN COMPLETE — see checkov-report.json artifact ==="
   artifacts:
     paths:
       - checkov-report.json
@@ -135,22 +92,8 @@ iac-scan:
 container-scan:
   stage: scan
   script:
-    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
-        aquasec/trivy:latest image
-        --format json --output trivy-report.json
-        --exit-code 0
-        $IMAGE_NAME:$IMAGE_TAG || true
-    - echo "=== CONTAINER SCAN RESULTS ==="
-    - python3 -c "
-      import json
-      data = json.load(open('trivy-report.json'))
-      for result in data.get('Results', []):
-          vulns = result.get('Vulnerabilities', []) or []
-          critical = [v for v in vulns if v.get('Severity') in ['CRITICAL', 'HIGH']]
-          print(f\"{result['Target']}: {len(vulns)} total, {len(critical)} Critical/High\")
-          for v in critical[:5]:
-              print(f\"  [{v['Severity']}] {v['VulnerabilityID']} — {v['PkgName']}=={v.get('InstalledVersion', '?')}\")
-      " || true
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --format json --output trivy-report.json --exit-code 0 $IMAGE_NAME:$IMAGE_TAG || true
+    - echo "=== CONTAINER SCAN COMPLETE — see trivy-report.json artifact ==="
   artifacts:
     paths:
       - trivy-report.json
@@ -174,26 +117,14 @@ unit-tests:
     - local
 
 # ─────────────────────────────────────────
-# PACKAGE — SBOM + Image signing (Phase 2)
+# PACKAGE
 # ─────────────────────────────────────────
 
 sbom:
   stage: package
   script:
-    - docker run --rm
-        -v /var/run/docker.sock:/var/run/docker.sock
-        anchore/syft:latest
-        $IMAGE_NAME:$IMAGE_TAG -o spdx-json > sbom.json
-    - echo "=== SBOM GENERATED ==="
-    - python3 -c "
-      import json
-      data = json.load(open('sbom.json'))
-      packages = data.get('packages', [])
-      print(f'Total packages in image: {len(packages)}')
-      print('First 10 packages:')
-      for p in packages[:10]:
-          print(f\"  {p.get('name')}=={p.get('versionInfo', '?')}\")
-      " || true
+    - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/syft:latest $IMAGE_NAME:$IMAGE_TAG -o spdx-json > sbom.json
+    - echo "=== SBOM GENERATED — see sbom.json artifact ==="
   artifacts:
     paths:
       - sbom.json
@@ -211,11 +142,11 @@ sbom:
 #   image: hashicorp/vault:1.15
 #   id_tokens:
 #     VAULT_ID_TOKEN:
-#       aud: http://localhost:8200   # your local Vault address
+#       aud: http://localhost:8200
 #   script:
 #     - export VAULT_TOKEN=$(vault write -field=token auth/jwt/login role=gitlab-ci jwt=$VAULT_ID_TOKEN)
 #     - export API_KEY=$(vault kv get -field=value secret/llm/openai)
-#     - echo "Successfully retrieved secret from Vault (key length=${#API_KEY})"
+#     - echo "Successfully retrieved secret from Vault"
 #     - unset API_KEY
 #   after_script:
 #     - unset VAULT_TOKEN
