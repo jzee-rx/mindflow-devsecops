@@ -9,9 +9,9 @@ import httpx
 router = APIRouter(prefix="/journal", tags=["analyze"])
 logger = logging.getLogger(__name__)
 
-# SECURITY ISSUE: hardcoded API key — GitLeaks will catch this on first scan
-# This is the exact pattern from the case study (OpenAI key in source code)
-OPENAI_API_KEY = "sk-test-mindflow-abc123fakekey-neverusethis"
+import os
+# Key read from environment — set via GitLab CI variable or Vault OIDC in Phase 2
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
 MOCK_INSIGHTS = [
     "It sounds like you're carrying a lot today. Consider a short breathing exercise.",
