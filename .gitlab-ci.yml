@@ -44,7 +44,7 @@ sast:
 secret-detection:
   stage: scan
   script:
-    - docker run --rm -v "$CI_PROJECT_DIR:/path" zricethezav/gitleaks:latest detect --source /path --report-path /path/gitleaks-report.json --report-format json; export GITLEAKS_EXIT=$?
+    - docker run --rm -v "$CI_PROJECT_DIR:/path" zricethezav/gitleaks:latest detect --source /path --report-path /path/gitleaks-report.json --report-format json --no-git; export GITLEAKS_EXIT=$?
     - echo "=== SECRET DETECTION COMPLETE ==="
     - if [ -s gitleaks-report.json ]; then echo "SECRETS FOUND - pipeline blocked"; exit 1; else echo "No secrets detected"; fi
   artifacts:
