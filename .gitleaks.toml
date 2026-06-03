@@ -1,0 +1,5 @@
+[allowlist]
+  description = "Docs directory contains intentional fake key examples for learning — not real secrets"
+  paths = [
+    '''docs/''',
+  ]
