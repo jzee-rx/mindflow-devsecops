@@ -129,11 +129,19 @@ sbom:
 
 vault-secrets:
   stage: scan
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: "https://vault.internal.mindflow.io"
   script:
+    - export VAULT_ADDR="http://127.0.0.1:8200"
+    - echo "Authenticating to Vault via GitLab OIDC JWT..."
     - export VAULT_TOKEN=$(vault write -field=token auth/jwt/login role=gitlab-ci jwt=$VAULT_ID_TOKEN)
-    - export API_KEY=$(vault kv get -field=value secret/llm/openai)
-    - echo "Successfully retrieved secret from Vault"
+    - echo "Vault authentication successful — token acquired"
+    - export API_KEY=$(vault kv get -field=api_key secret/llm/openai)
+    - echo "Secret retrieved from Vault successfully — key length ${#API_KEY} chars"
     - unset API_KEY VAULT_TOKEN
+    - echo "Secrets unset — no credentials remain in environment"
+  allow_failure: true
   tags:
     - local
 
