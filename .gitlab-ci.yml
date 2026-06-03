@@ -37,7 +37,7 @@ sast:
     paths:
       - gl-sast-report.json
     when: always
-  allow_failure: true
+  allow_failure: false
   tags:
     - local
 
