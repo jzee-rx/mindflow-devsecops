@@ -127,15 +127,15 @@ sbom:
 # PHASE 2 (uncomment when ready)
 # ─────────────────────────────────────────
 
-# vault-secrets:
-#   stage: scan
-#   script:
-#     - export VAULT_TOKEN=$(vault write -field=token auth/jwt/login role=gitlab-ci jwt=$VAULT_ID_TOKEN)
-#     - export API_KEY=$(vault kv get -field=value secret/llm/openai)
-#     - echo "Successfully retrieved secret from Vault"
-#     - unset API_KEY VAULT_TOKEN
-#   tags:
-#     - local
+vault-secrets:
+  stage: scan
+  script:
+    - export VAULT_TOKEN=$(vault write -field=token auth/jwt/login role=gitlab-ci jwt=$VAULT_ID_TOKEN)
+    - export API_KEY=$(vault kv get -field=value secret/llm/openai)
+    - echo "Successfully retrieved secret from Vault"
+    - unset API_KEY VAULT_TOKEN
+  tags:
+    - local
 
 # container-sign:
 #   stage: package
