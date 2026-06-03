@@ -46,7 +46,7 @@ secret-detection:
   script:
     - docker run --rm -v "$CI_PROJECT_DIR:/path" zricethezav/gitleaks:latest detect --source /path --report-path /path/gitleaks-report.json --report-format json --no-git --config /path/.gitleaks.toml; export GITLEAKS_EXIT=$?
     - echo "=== SECRET DETECTION COMPLETE ==="
-    - if [ -s gitleaks-report.json ]; then echo "SECRETS FOUND - pipeline blocked"; cat gitleaks-report.json; exit 1; else echo "No secrets detected"; fi
+    - if [ "$GITLEAKS_EXIT" = "1" ]; then echo "SECRETS FOUND - pipeline blocked"; cat gitleaks-report.json; exit 1; else echo "No secrets detected"; fi
   artifacts:
     paths:
       - gitleaks-report.json
