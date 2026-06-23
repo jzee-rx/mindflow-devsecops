@@ -1,2 +1,11 @@
 mindflow.db
 .pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+venv/
+*.pdf
+cosign.key
+.env
+test_secret_leak.py
+docs/
